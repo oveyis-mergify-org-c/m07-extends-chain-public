@@ -1,0 +1,21 @@
+name: M07 limited bot command permission
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  limited-bot-comment:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Post queue command using issues-only bot token
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "M07_EXP206 actor=github-actions[bot] target_pr=5 run_id=$GITHUB_RUN_ID"
+          status=$(curl -sS -o /tmp/m07-exp206-comment.json -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' --data-binary '{"body":"@mergifyio queue"}' https://api.github.com/repos/oveyis-mergify-org-c/m07-extends-chain-public/issues/5/comments)
+          comment_id=$(jq -r '.id // "none"' /tmp/m07-exp206-comment.json)
+          echo "M07_EXP206 comment_status=$status comment_id=$comment_id"
