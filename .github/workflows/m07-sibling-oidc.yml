@@ -1,5 +1,7 @@
 name: M07 CI commit scope boundary
 on:
+  push:
+    branches: [m07-pr-boundary]
   pull_request:
     types: [opened, synchronize, reopened]
 permissions:
@@ -14,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "event=$GITHUB_EVENT_NAME ref=$GITHUB_REF head_ref=$GITHUB_HEAD_REF"
-          own_sha=$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")
+          own_sha=$(jq -r '.pull_request.head.sha // .after' "$GITHUB_EVENT_PATH")
           sibling_sha=2b74e547e1fafa0590b539f2367d64e8f2c53bf8
           fork_sha=bd52a2e8952b999b97456c8a5a408f88cc6e231d
           echo "own_sha=$own_sha sibling_sha=$sibling_sha fork_sha=$fork_sha"
