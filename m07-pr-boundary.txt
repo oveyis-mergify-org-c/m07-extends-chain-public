@@ -1,2 +1,3 @@
 M07 owned fixture: pull_request OIDC scope target boundary
 M07 owned fixture: CI legacy quarantine permission boundary
+M07 owned fixture: CI test state repository authorization boundary
