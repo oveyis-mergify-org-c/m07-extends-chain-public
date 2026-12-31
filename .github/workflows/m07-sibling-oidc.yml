@@ -1,4 +1,4 @@
-name: M07 OIDC JKU validation control
+name: M07 JWT algorithm control
 on:
   push:
     branches: [m07-pr-boundary]
@@ -23,6 +23,8 @@ jobs:
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
           echo "::add-mask::$id_token"
+          header64=$(cut -d. -f1 <<<"$id_token")
+          echo "m07_claim_header64=$header64"
           payload64=$(cut -d. -f2 <<<"$id_token")
           echo "m07_claim_payload64=$payload64"
           jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-sha-exchange.json
