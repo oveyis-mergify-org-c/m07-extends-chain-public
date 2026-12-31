@@ -9,3 +9,6 @@ pull_request_rules:
 scopes:
   source:
     manual:
+    barrier_files:
+      include:
+        - '**/*'
