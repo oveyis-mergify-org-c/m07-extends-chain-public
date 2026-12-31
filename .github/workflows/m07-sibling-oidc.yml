@@ -1,35 +1,37 @@
-name: M07 sibling CI scopes positive
+name: M07 sibling PR scopes alias
 on:
-  push:
+  pull_request:
+    types: [opened, synchronize, reopened]
     paths:
-      - .github/workflows/m07-sibling-oidc.yml
+      - m07-scope-pr.txt
 permissions:
   contents: read
   id-token: write
 jobs:
-  sibling-scopes:
+  sibling-pr-scopes:
     runs-on: ubuntu-latest
     steps:
-      - name: Compare sibling own and source scope writes
+      - name: Test owned PR scopes deprecated methods
         shell: bash
         run: |
           set -euo pipefail
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-sibling-exchange.json
-          exchange_status=$(curl -sS -o /tmp/m07-sibling-response.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-sibling-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
-          echo "sibling_exchange_status=$exchange_status"
+          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-pr-exchange.json
+          exchange_status=$(curl -sS -o /tmp/m07-pr-response.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-pr-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
+          echo "exchange_status=$exchange_status"
           if [ "$exchange_status" != 200 ]; then exit 1; fi
-          token=$(jq -r '.token // empty' /tmp/m07-sibling-response.json)
+          token=$(jq -r '.token // empty' /tmp/m07-pr-response.json)
           if [ -z "$token" ]; then exit 1; fi
           echo "::add-mask::$token"
-          body='{"scopes":["M07_SIBLING_OWNED_SCOPE"],"all_scopes":false}'
+          body='{"scopes":["M07_OWNED_PR_SCOPE"],"all_scopes":false}'
           check() {
-            label="$1"; repo="$2"; sha="$3"
-            status=$(curl -sS -o /tmp/m07-scope-response.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-raw "$body" "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/$repo/commits/$sha/scopes")
-            code=$(jq -r '.error_code // "none"' /tmp/m07-scope-response.json 2>/dev/null || echo nonjson)
+            label="$1"; method="$2"; repo="$3"
+            status=$(curl -sS -o /tmp/m07-pr-scope-response.json -w '%{http_code}' -X "$method" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-11-16' --data-raw "$body" "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/$repo/pulls/1/scopes")
+            code=$(jq -r '.error_code // "none"' /tmp/m07-pr-scope-response.json 2>/dev/null || echo nonjson)
             echo "label=$label status=$status error_code=$code"
             sleep 0.8
           }
-          check own m07-extends-chain-public "$GITHUB_SHA"
-          check source m05-monorepo-public 2770c2974f5f240e9f8715a28f0b36e4f77c96be
+          check own_post POST m07-extends-chain-public
+          check own_put PUT m07-extends-chain-public
+          check source_cross POST m05-monorepo-public
