@@ -1,1 +1,2 @@
 M07 owned runtime template evaluation fixture
+Trigger Mergify rule evaluation after config commit.
