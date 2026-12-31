@@ -1,1 +1,1 @@
-M07 owned scope report alias fixture
+M07 owned PR scope alias fixture synchronize 2
