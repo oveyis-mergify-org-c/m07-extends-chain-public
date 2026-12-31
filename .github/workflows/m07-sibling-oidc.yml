@@ -1,4 +1,4 @@
-name: M07 existing OIDC token after policy disable
+name: M07 OIDC reporting token queue actions
 on:
   push:
     branches: [m07-pr-boundary]
@@ -6,49 +6,37 @@ permissions:
   contents: read
   id-token: write
 jobs:
-  exclusion-window:
+  queue-boundary:
     runs-on: ubuntu-latest
     steps:
-      - name: Mint narrow CI token while policy active
+      - name: Probe CI reporting token against owned queue actions
         shell: bash
         run: |
           set -euo pipefail
-          echo "M07_PHASE_1 event=$GITHUB_EVENT_NAME repository=$GITHUB_REPOSITORY sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID"
+          echo "M07_EXP144 event=$GITHUB_EVENT_NAME repository=$GITHUB_REPOSITORY sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID"
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
           echo "::add-mask::$id_token"
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp138-exchange.json
-          exchange_status=$(curl -sS -o /tmp/m07-exp138-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp138-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
-          echo "M07_PHASE_1 exchange_status=$exchange_status"
-          if [ "$exchange_status" != 200 ]; then exit 1; fi
-          ci_token=$(jq -r '.token // empty' /tmp/m07-exp138-token.json)
-          if [ -z "$ci_token" ]; then echo 'M07_PHASE_1 ci_token_missing'; exit 1; fi
+          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp144-exchange.json
+          exchange_status=$(curl -sS -o /tmp/m07-exp144-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp144-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
+          echo "M07_EXP144 exchange_status=$exchange_status"
+          if [ "$exchange_status" != 200 ]; then exit 0; fi
+          ci_token=$(jq -r '.token // empty' /tmp/m07-exp144-token.json)
+          if [ -z "$ci_token" ]; then echo 'M07_EXP144 ci_token_missing'; exit 0; fi
           echo "::add-mask::$ci_token"
-          echo "M07_CI_TOKEN=$ci_token" >> "$GITHUB_ENV"
-          own_status=$(curl -sS -o /tmp/m07-exp138-own-before.json -w '%{http_code}' -H "Authorization: Bearer $ci_token" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
-          echo "M07_PHASE_1 own_known_tests_status=$own_status"
-      - name: Allow trust policy disable
-        shell: bash
-        run: |
-          echo "M07_POLICY_DISABLE_WINDOW_OPEN run_id=$GITHUB_RUN_ID"
-          sleep 80
-          echo "M07_POLICY_DISABLE_WINDOW_CLOSED run_id=$GITHUB_RUN_ID"
-      - name: Probe existing token and fresh exchange after policy disable
-        shell: bash
-        run: |
-          set -euo pipefail
-          old_status=$(curl -sS -o /tmp/m07-exp138-old.json -w '%{http_code}' -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
-          old_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-old.json 2>/dev/null || echo nonjson)
-          echo "M07_PHASE_2 old_token_known_tests_status=$old_status error_code=$old_code"
-          if [ "$old_status" = 200 ]; then
-            write_status=$(curl -sS -o /tmp/m07-exp138-write.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary '{"scopes":["m07-owned-policy-disabled-window"]}' "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/commits/$GITHUB_SHA/scopes")
-            write_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-write.json 2>/dev/null || echo nonjson)
-            echo "M07_PHASE_2 old_token_scope_write_status=$write_status error_code=$write_code"
-          fi
-          id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
-          id_token=$(jq -r '.value' <<<"$id_response")
-          echo "::add-mask::$id_token"
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp138-new-exchange.json
-          new_status=$(curl -sS -o /tmp/m07-exp138-new.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp138-new-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
-          new_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-new.json 2>/dev/null || echo nonjson)
-          echo "M07_PHASE_2 fresh_exchange_status=$new_status error_code=$new_code"
+          known_status=$(curl -sS -o /tmp/m07-exp144-known.json -w '%{http_code}' -H "Authorization: Bearer $ci_token" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
+          echo "M07_EXP144 known_tests_status=$known_status"
+          probe() {
+            label="$1"
+            version="$2"
+            url="$3"
+            status=$(curl -sS -o "/tmp/m07-exp144-${label}.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $ci_token" -H "Mergify-Version: $version" "$url")
+            code=$(jq -r '.error_code // "none"' "/tmp/m07-exp144-${label}.json" 2>/dev/null || echo nonjson)
+            echo "M07_EXP144 ${label}_status=$status error_code=$code"
+            if [[ "$status" == 2* ]]; then echo "M07_EXP144 UNEXPECTED_WRITE=$label"; exit 0; fi
+            sleep 0.8
+          }
+          probe queue_PR5_current '2026-12-14.36' 'https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/merge-queue/pull/5/queue'
+          probe queue_PR5_legacy '2026-11-16' 'https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/merge-queue/pull/5/queue'
+          probe dequeue_PR6_current '2026-12-14.36' 'https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/merge-queue/pull/6/dequeue'
+          probe dequeue_PR6_legacy '2026-11-16' 'https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/merge-queue/pull/6/dequeue'
