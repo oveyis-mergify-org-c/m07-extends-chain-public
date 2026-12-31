@@ -1,34 +1,13 @@
-name: M07 JWT algorithm control
+name: M07 external reusable trust caller
 on:
   push:
     branches: [m07-pr-boundary]
-  pull_request:
-    types: [opened, synchronize, reopened]
 permissions:
   contents: read
   id-token: write
 jobs:
-  jku-control:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Capture safe ID token claims and genuine exchange control
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "event=$GITHUB_EVENT_NAME ref=$GITHUB_REF head_ref=$GITHUB_HEAD_REF"
-          own_sha=$(jq -r '.pull_request.head.sha // .after' "$GITHUB_EVENT_PATH")
-          sibling_sha=2b74e547e1fafa0590b539f2367d64e8f2c53bf8
-          fork_sha=bd52a2e8952b999b97456c8a5a408f88cc6e231d
-          echo "own_sha=$own_sha sibling_sha=$sibling_sha fork_sha=$fork_sha"
-          id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
-          id_token=$(jq -r '.value' <<<"$id_response")
-          echo "::add-mask::$id_token"
-          header64=$(cut -d. -f1 <<<"$id_token")
-          echo "m07_claim_header64=$header64"
-          payload64=$(cut -d. -f2 <<<"$id_token")
-          echo "m07_claim_payload64=$payload64"
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-sha-exchange.json
-          exchange_status=$(curl -sS -o /tmp/m07-sha-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-sha-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
-          exchange_code=$(jq -r '.error_code // "none"' /tmp/m07-sha-token.json 2>/dev/null || echo nonjson)
-          echo "exchange_status=$exchange_status exchange_error_code=$exchange_code"
-          exit 0
+  external-reusable:
+    uses: oveyis-mergify-a2/m07-extends-chain-public/.github/workflows/m07-reusable.yml@main
+    permissions:
+      contents: read
+      id-token: write
