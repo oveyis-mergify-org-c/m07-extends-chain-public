@@ -1,1 +1,2 @@
 M07 owned fixture: pull_request OIDC scope target boundary
+M07 owned fixture: CI legacy quarantine permission boundary
