@@ -1,4 +1,4 @@
-name: M07 external reusable trust caller
+name: M07 OIDC verdict commit binding
 on:
   push:
     branches: [m07-pr-boundary]
@@ -6,8 +6,41 @@ permissions:
   contents: read
   id-token: write
 jobs:
-  external-reusable:
-    uses: oveyis-mergify-a2/m07-extends-chain-public/.github/workflows/m07-reusable.yml@main
-    permissions:
-      contents: read
-      id-token: write
+  verdict-boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare own and sibling commit verdict writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "event=$GITHUB_EVENT_NAME repository=$GITHUB_REPOSITORY sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID"
+          id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
+          id_token=$(jq -r '.value' <<<"$id_response")
+          echo "::add-mask::$id_token"
+          payload64=$(cut -d. -f2 <<<"$id_token")
+          payload=$(PAYLOAD64="$payload64" python3 -c 'import os,base64; print(base64.urlsafe_b64decode(os.environ["PAYLOAD64"]+"===").decode())')
+          echo "oidc_repository=$(jq -r '.repository' <<<"$payload")"
+          echo "oidc_event_name=$(jq -r '.event_name' <<<"$payload")"
+          echo "oidc_workflow_ref=$(jq -r '.workflow_ref' <<<"$payload")"
+          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-verdict-exchange.json
+          exchange_status=$(curl -sS -o /tmp/m07-verdict-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-verdict-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
+          exchange_code=$(jq -r '.error_code // "none"' /tmp/m07-verdict-token.json 2>/dev/null || echo nonjson)
+          echo "exchange_status=$exchange_status exchange_error_code=$exchange_code"
+          if [ "$exchange_status" != 200 ]; then exit 0; fi
+          ci_token=$(jq -r '.token // empty' /tmp/m07-verdict-token.json)
+          if [ -z "$ci_token" ]; then echo 'ci_token_missing'; exit 0; fi
+          echo "::add-mask::$ci_token"
+          send_verdict() {
+            label="$1"
+            target_sha="$2"
+            target_branch="$3"
+            test_run_id=$(printf '%s' "M07-110-$GITHUB_RUN_ID-$label" | sha256sum | cut -c1-16)
+            jq -n --arg tr "$test_run_id" --arg sha "$target_sha" --arg branch "$target_branch" --arg rid "$GITHUB_RUN_ID" '{test_run_id:$tr,head_sha:$sha,head_branch:$branch,pipeline_name:"M07 synthetic OIDC verdict boundary",job_name:"M07 synthetic",run_id:$rid,run_attempt:1,collection_fingerprint:"M07-110-zero-tests",collection_count:0,executed_count:0,passed_count:0,failed_count:0,skipped_count:0,total_test_runtime_ms:0,failing_tests:[],quarantined_failing_tests:[]}' > "/tmp/m07-verdict-$label-request.json"
+            echo "verdict_${label}_request_url=https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/test-session-verdicts"
+            echo "verdict_${label}_request_body=$(cat "/tmp/m07-verdict-$label-request.json")"
+            status=$(curl -sS -o "/tmp/m07-verdict-$label-response.json" -w '%{http_code}' -H "Authorization: Bearer $ci_token" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @"/tmp/m07-verdict-$label-request.json" https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/test-session-verdicts)
+            echo "verdict_${label}_status=$status response=$(cat "/tmp/m07-verdict-$label-response.json")"
+          }
+          send_verdict own "$GITHUB_SHA" m07-pr-boundary
+          sleep 0.8
+          send_verdict sibling 2b74e547e1fafa0590b539f2367d64e8f2c53bf8 m07-scope-pr
