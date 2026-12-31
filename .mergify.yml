@@ -1,7 +1,1 @@
-pull_request_rules:
-  - name: M07_ACTIONLOG_HTML_80
-    conditions:
-      - "head=m07-template-runtime"
-    actions:
-      comment:
-        message: 'M07_LOG_<img src=x onerror="window.__m07ActionLog=1">'
+pull_request_rules: []
