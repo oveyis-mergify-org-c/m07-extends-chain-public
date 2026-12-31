@@ -1,7 +1,7 @@
 pull_request_rules:
-  - name: M07_TEMPLATE_RUNTIME_79
+  - name: M07_ACTIONLOG_HTML_80
     conditions:
       - "head=m07-template-runtime"
     actions:
       comment:
-        message: "M07_TEMPLATE_{{ 7 * 7 }}"
+        message: 'M07_LOG_<img src=x onerror="window.__m07ActionLog=1">'
