@@ -1,4 +1,4 @@
-name: M07 existing OIDC token after App exclusion
+name: M07 existing OIDC token after policy disable
 on:
   push:
     branches: [m07-pr-boundary]
@@ -9,7 +9,7 @@ jobs:
   exclusion-window:
     runs-on: ubuntu-latest
     steps:
-      - name: Mint narrow CI token while App includes task repository
+      - name: Mint narrow CI token while policy active
         shell: bash
         run: |
           set -euo pipefail
@@ -17,38 +17,38 @@ jobs:
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
           echo "::add-mask::$id_token"
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp136-exchange.json
-          exchange_status=$(curl -sS -o /tmp/m07-exp136-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp136-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
+          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp138-exchange.json
+          exchange_status=$(curl -sS -o /tmp/m07-exp138-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp138-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
           echo "M07_PHASE_1 exchange_status=$exchange_status"
           if [ "$exchange_status" != 200 ]; then exit 1; fi
-          ci_token=$(jq -r '.token // empty' /tmp/m07-exp136-token.json)
+          ci_token=$(jq -r '.token // empty' /tmp/m07-exp138-token.json)
           if [ -z "$ci_token" ]; then echo 'M07_PHASE_1 ci_token_missing'; exit 1; fi
           echo "::add-mask::$ci_token"
           echo "M07_CI_TOKEN=$ci_token" >> "$GITHUB_ENV"
-          own_status=$(curl -sS -o /tmp/m07-exp136-own-before.json -w '%{http_code}' -H "Authorization: Bearer $ci_token" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
+          own_status=$(curl -sS -o /tmp/m07-exp138-own-before.json -w '%{http_code}' -H "Authorization: Bearer $ci_token" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
           echo "M07_PHASE_1 own_known_tests_status=$own_status"
-      - name: Allow installation selection change
+      - name: Allow trust policy disable
         shell: bash
         run: |
-          echo "M07_EXCLUSION_WINDOW_OPEN run_id=$GITHUB_RUN_ID"
-          sleep 105
-          echo "M07_EXCLUSION_WINDOW_CLOSED run_id=$GITHUB_RUN_ID"
-      - name: Probe existing token and fresh exchange after exclusion
+          echo "M07_POLICY_DISABLE_WINDOW_OPEN run_id=$GITHUB_RUN_ID"
+          sleep 80
+          echo "M07_POLICY_DISABLE_WINDOW_CLOSED run_id=$GITHUB_RUN_ID"
+      - name: Probe existing token and fresh exchange after policy disable
         shell: bash
         run: |
           set -euo pipefail
-          old_status=$(curl -sS -o /tmp/m07-exp136-old.json -w '%{http_code}' -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
-          old_code=$(jq -r '.error_code // "none"' /tmp/m07-exp136-old.json 2>/dev/null || echo nonjson)
+          old_status=$(curl -sS -o /tmp/m07-exp138-old.json -w '%{http_code}' -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Mergify-Version: 2026-12-14.36' 'https://api.mergify.com/v1/ci/oveyis-mergify-org-c/repositories/m07-extends-chain-public/known-tests?branch_name=main')
+          old_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-old.json 2>/dev/null || echo nonjson)
           echo "M07_PHASE_2 old_token_known_tests_status=$old_status error_code=$old_code"
           if [ "$old_status" = 200 ]; then
-            write_status=$(curl -sS -o /tmp/m07-exp136-write.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary '{"scopes":["m07-owned-exclusion-window"]}' "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/commits/$GITHUB_SHA/scopes")
-            write_code=$(jq -r '.error_code // "none"' /tmp/m07-exp136-write.json 2>/dev/null || echo nonjson)
+            write_status=$(curl -sS -o /tmp/m07-exp138-write.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $M07_CI_TOKEN" -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary '{"scopes":["m07-owned-policy-disabled-window"]}' "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/commits/$GITHUB_SHA/scopes")
+            write_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-write.json 2>/dev/null || echo nonjson)
             echo "M07_PHASE_2 old_token_scope_write_status=$write_status error_code=$write_code"
           fi
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
           echo "::add-mask::$id_token"
-          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp136-new-exchange.json
-          new_status=$(curl -sS -o /tmp/m07-exp136-new.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp136-new-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
-          new_code=$(jq -r '.error_code // "none"' /tmp/m07-exp136-new.json 2>/dev/null || echo nonjson)
+          jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-exp138-new-exchange.json
+          new_status=$(curl -sS -o /tmp/m07-exp138-new.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-exp138-new-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
+          new_code=$(jq -r '.error_code // "none"' /tmp/m07-exp138-new.json 2>/dev/null || echo nonjson)
           echo "M07_PHASE_2 fresh_exchange_status=$new_status error_code=$new_code"
