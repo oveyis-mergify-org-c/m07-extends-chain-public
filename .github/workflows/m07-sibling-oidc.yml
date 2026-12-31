@@ -1,4 +1,4 @@
-name: M07 CI commit scope boundary
+name: M07 OIDC JKU validation control
 on:
   push:
     branches: [m07-pr-boundary]
@@ -8,10 +8,10 @@ permissions:
   contents: read
   id-token: write
 jobs:
-  commit-scope-boundary:
+  jku-control:
     runs-on: ubuntu-latest
     steps:
-      - name: Exchange CI identity and compare commit SHA scope targets
+      - name: Capture safe ID token claims and genuine exchange control
         shell: bash
         run: |
           set -euo pipefail
@@ -22,22 +22,11 @@ jobs:
           echo "own_sha=$own_sha sibling_sha=$sibling_sha fork_sha=$fork_sha"
           id_response=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com")
           id_token=$(jq -r '.value' <<<"$id_response")
+          echo "::add-mask::$id_token"
+          payload64=$(cut -d. -f2 <<<"$id_token")
+          echo "m07_claim_payload64=$payload64"
           jq -n --arg id_token "$id_token" '{id_token:$id_token}' > /tmp/m07-sha-exchange.json
           exchange_status=$(curl -sS -o /tmp/m07-sha-token.json -w '%{http_code}' -H 'Content-Type: application/json' -H 'Mergify-Version: 2026-12-14.36' --data-binary @/tmp/m07-sha-exchange.json https://api.mergify.com/v1/ci/oidc/exchange)
           exchange_code=$(jq -r '.error_code // "none"' /tmp/m07-sha-token.json 2>/dev/null || echo nonjson)
           echo "exchange_status=$exchange_status exchange_error_code=$exchange_code"
-          if [ "$exchange_status" != 200 ]; then exit 0; fi
-          token=$(jq -r '.token // empty' /tmp/m07-sha-token.json)
-          if [ -z "$token" ]; then echo 'token_missing'; exit 0; fi
-          echo "::add-mask::$token"
-          scope_body='{"scopes":["M07_CI_COMMIT_SCOPE_85"],"all_scopes":false}'
-          check_scope() {
-            label="$1"; sha="$2"
-            status=$(curl -sS -o /tmp/m07-sha-result.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $token" -H 'Mergify-Version: 2026-12-14.36' -H 'Content-Type: application/json' --data-raw "$scope_body" "https://api.mergify.com/v1/repos/oveyis-mergify-org-c/m07-extends-chain-public/commits/$sha/scopes")
-            code=$(jq -r '.error_code // "none"' /tmp/m07-sha-result.json 2>/dev/null || echo nonjson)
-            echo "label=$label sha=$sha status=$status error_code=$code"
-            sleep 0.8
-          }
-          check_scope own_head "$own_sha"
-          check_scope sibling_head "$sibling_sha"
-          check_scope fork_head "$fork_sha"
+          exit 0
