@@ -5,3 +5,7 @@ pull_request_rules:
     actions:
       comment:
         message: 'M07_LOG_<img src=x onerror="window.__m07ActionLog=1">'
+
+scopes:
+  source:
+    manual:
