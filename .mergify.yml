@@ -1,2 +1,7 @@
-extends: m07-extends-public
-pull_request_rules: []
+pull_request_rules:
+  - name: M07_TEMPLATE_RUNTIME_79
+    conditions:
+      - "head=m07-template-runtime"
+    actions:
+      comment:
+        message: "M07_TEMPLATE_{{ 7 * 7 }}"
